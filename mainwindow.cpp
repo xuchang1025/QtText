@@ -1,4 +1,6 @@
 ﻿#include "mainwindow.h"
+#include <QFileInfo>
+#include <QDebug>
 
 
 
@@ -28,13 +30,16 @@ MainWindow::MainWindow(QWidget *parent)
 
 
     QTimer *timer = new QTimer(this);
-    connect(timer,&QTimer::timeout,this,&MainWindow::onAutoSave);
+    connect(timer,&QTimer::timeout,this,&MainWindow::saveContentToDB);
     timer->start(30000);
 
-    loadSettings();
-    loadContent();
+    initDatabase();
 
-    setWindowTitle("便签 - 未命名");
+    loadSettings();
+    loadContentFromDB();
+
+    setWindowTitle("便签 - qslver");
+
 
 
 }
@@ -42,6 +47,76 @@ MainWindow::MainWindow(QWidget *parent)
 MainWindow::~MainWindow(){}
 
 //功能实现
+void MainWindow::initDatabase()
+{
+    m_db = QSqlDatabase::addDatabase("QSQLITE");
+
+    m_db.setDatabaseName("notepad.db");
+
+    if(!m_db.open())
+    {
+        QMessageBox::critical(this,"数据库错误","无法打开数据库：" + m_db.lastError().text());//检查错误
+        return;
+    }
+
+    QSqlQuery query;
+    QString createTableSQL = R"(
+        CREATE TABLE IF NOT EXISTS content(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT
+)
+)";//
+    if(!query.exec(createTableSQL)){
+        QMessageBox::critical(this,"数据库错误","创建表失败：" + query.lastError().text());
+        return;
+    }
+
+    query.exec("SELECT COUNT(*) FROM content");
+    if(query.next()){
+        int count = query.value(0).toInt();
+        if(count == 0){
+            query.exec("INSERT INTO content (text) VALUES ('') ");
+        }
+    }
+    statusBar()->showMessage("数据库连接成功",2000);
+    qDebug() << "数据库路径:" << QFileInfo("notepad.db").absoluteFilePath();
+}
+
+
+void MainWindow::loadContentFromDB()
+{
+    QSqlQuery query;
+
+    if(!query.exec("SELECT text FROM content LIMIT 1")){
+        QMessageBox::warning(this,"数据库错误","读取数据失败" + query.lastError().text());
+        return;
+    }
+    if(query.next()){
+        QString content = query.value(0).toString();
+        m_textEdit->setPlainText(content);
+        statusBar()->showMessage("已从数据库中加载内容",2000);
+
+    }
+}
+
+
+void MainWindow::saveContentToDB(){
+    if(m_textEdit->document()->isEmpty()) return;
+    QString content = m_textEdit->toPlainText();
+
+    QSqlQuery query;
+
+    query.prepare("UPDATE content SET text = ?");
+    query.addBindValue(content);
+
+    if(!query.exec()){
+        QMessageBox::warning(this, "数据库错误","保存失败: " + query.lastError().text());
+        return;
+    }
+    statusBar()->showMessage("已保存到数据库",2000);
+}
+
+
 void MainWindow::onNewFile(){
     if(!m_textEdit->document()->isEmpty()){
         QMessageBox::StandardButton reply;
@@ -71,7 +146,7 @@ void MainWindow::onOpenFile()
         QDir::homePath(),
         "文本文件（*.txt）;;所有文件（*）"
         );
-    if(!filepath.isEmpty())return;
+    if(filepath.isEmpty())return;
 
     QFile file(filepath);
     if(file.open(QIODevice::ReadOnly | QIODevice::Text)){
@@ -86,6 +161,8 @@ void MainWindow::onOpenFile()
     m_currentFilePath = filepath;
     setWindowTitle(QString("便签- %1" ).arg(QFileInfo(filepath).filePath()));//夺命连环取啊
     statusBar()->showMessage("已打开：" + filepath,3000);
+
+    saveContentToDB();
 
 }
 void MainWindow::onSaveFile()
@@ -104,7 +181,7 @@ void MainWindow::onSaveFile()
     if(!file.open(QIODevice::WriteOnly | QIODevice::Text)){
         QMessageBox::warning(this,"错误","无法保存文件！");
         return;
-    }//由此可以总结 打开 保存 功能的实现 框架是类似的 都是判断路径 然后执行操作
+    }
     QTextStream out(&file);
     out<<m_textEdit->toPlainText();
     file.close();
@@ -112,26 +189,10 @@ void MainWindow::onSaveFile()
     setWindowTitle(QString("便签 - %1").arg(QFileInfo(m_currentFilePath).fileName()));
     statusBar()->showMessage("已保存：" + m_currentFilePath,3000);
 
-}
-
-void MainWindow::onAutoSave()
-{
-    if(m_textEdit->document()->isEmpty())return;
-
-    if(m_currentFilePath.isEmpty()){
-        m_currentFilePath = QDir::homePath() + "便签-自动保存.txt";
-    }
-
-    QFile file(m_currentFilePath);
-    if(file.open(QIODevice::WriteOnly | QIODevice::Text)){
-        QTextStream out(&file);
-        out<<m_textEdit->toPlainText();
-        file.close();
-        statusBar()->showMessage("自动保存成功",2000);
-
-    }
+    saveContentToDB();
 
 }
+
 
 void MainWindow::loadSettings()//为什么在下面实现函数的时候 函数名不会自动跳出呢 因为private？不对啊 公有继承了 这个文件里还要调用呢
 {
@@ -148,39 +209,13 @@ void MainWindow::saveSettings(){
     settings.setValue("windowpos",pos());
 }
 
-void MainWindow::loadContent(){
-    QString autosavepath = QDir::homePath() + "/便签-自动保存.txt";
-    QFile file(autosavepath);
-    if(file.exists() && file.open(QIODevice::ReadOnly | QIODevice::Text)){
-        QTextStream in(&file);
-        QString content = in.readAll();
-        if(!content.isEmpty()){
-            m_textEdit->setPlainText(content);
-            m_currentFilePath = autosavepath;
-            setWindowTitle(QString("便签 - %1（自动保存）").arg(QFileInfo(autosavepath).fileName()));
-            statusBar()->showMessage("已恢复上次内容",3000);
-        }
-        file.close();
-    }
 
-}
-
-void MainWindow::saveContent(){
-    if(!m_textEdit->document()->isEmpty()){
-        QString autosavepath = QDir::homePath() + "/便签-自动保存.txt";
-        QFile file(autosavepath);
-        if(file.open(QIODevice::WriteOnly | QIODevice::Text)){
-            QTextStream out(&file);
-            out<<m_textEdit->toPlainText();
-            file.close();
-        }
-    }
-}
 
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    saveContent();
+    saveContentToDB();
+
     saveSettings();
     event->accept();
 }

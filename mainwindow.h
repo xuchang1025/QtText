@@ -16,6 +16,12 @@
 #include <QApplication>
 #include <QFileInfo>
 
+#include <QSqlDatabase>//数据库连结
+#include <QSqlQuery>   //执行sql语句
+#include <QSqlError>   //捕获数据库错误
+
+//基于上次notepad的代码 进行数据库功能迭代
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -34,11 +40,15 @@ private slots:
     void onAutoSave();      // 自动保存
 
 private:
+    void initDatabase();    //初始化数据库
+    void loadContentFromDB();//从数据库读取 内容
+    void saveContentToDB(); //向数据库保存内容
+
     void loadSettings();    // 加载设置
     void saveSettings();    // 保存设置
-    void loadContent();     // 加载上次内容
-    void saveContent();     // 保存内容到文件
 
+
+    QSqlDatabase m_db;
     QTextEdit *m_textEdit;
     QString m_currentFilePath;  // 当前文件路径
 };

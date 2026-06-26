@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
 ** Meta object code from reading C++ file 'mainwindow.h'
 **
 ** Created by: The Qt Meta Object Compiler version 69 (Qt 6.11.1)
@@ -82,7 +82,7 @@ void MainWindow::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, 
         case 0: _t->onNewFile(); break;
         case 1: _t->onOpenFile(); break;
         case 2: _t->onSaveFile(); break;
-        case 3: _t->onAutoSave(); break;
+
         default: ;
         }
     }
